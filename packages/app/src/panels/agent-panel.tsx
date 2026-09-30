@@ -353,7 +353,8 @@ function resolveConversationAgentId(target: ConversationTarget): string | undefi
  * first prompt creates the agent and the tab retargets. The agent gates are idle for a draft.
  */
 export function AgentConversationPanel() {
-  const { serverId, workspaceId, target, openFileInWorkspace } = usePaneContext();
+  const { serverId, workspaceId, target, openFileInWorkspace, openUrlInBrowserTab } =
+    usePaneContext();
   const { isInteractive } = usePaneFocus();
   invariant(
     target.kind === "agent" || target.kind === "draft",
@@ -368,6 +369,7 @@ export function AgentConversationPanel() {
         target={target}
         isPaneFocused={isInteractive}
         onOpenWorkspaceFile={openFileInWorkspace}
+        onOpenExternalUrl={openUrlInBrowserTab}
       />
     </RetainedChatContent>
   );
@@ -450,12 +452,14 @@ function AgentPanelContent({
   target,
   isPaneFocused,
   onOpenWorkspaceFile,
+  onOpenExternalUrl,
 }: {
   serverId: string;
   workspaceId: string;
   target: ConversationTarget;
   isPaneFocused: boolean;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
+  onOpenExternalUrl?: (url: string) => void;
 }) {
   const { t } = useTranslation();
   const resolvedAgentId = resolveConversationAgentId(target);
@@ -508,6 +512,7 @@ function AgentPanelContent({
       client={runtimeClient}
       isConnected={runtimeIsConnected}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
+      onOpenExternalUrl={onOpenExternalUrl}
     />
   );
 }
@@ -520,6 +525,7 @@ function AgentPanelBody({
   client,
   isConnected,
   onOpenWorkspaceFile,
+  onOpenExternalUrl,
 }: {
   serverId: string;
   workspaceId: string;
@@ -528,6 +534,7 @@ function AgentPanelBody({
   client: ReturnType<typeof useHostRuntimeClient>;
   isConnected: boolean;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
+  onOpenExternalUrl?: (url: string) => void;
 }) {
   const { t } = useTranslation();
   const agentId = resolveConversationAgentId(target);
@@ -659,6 +666,7 @@ function AgentPanelBody({
       client={client}
       isConnected={isConnected}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
+      onOpenExternalUrl={onOpenExternalUrl}
     />
   );
 }
@@ -711,6 +719,7 @@ function ChatAgentContent({
   client,
   isConnected,
   onOpenWorkspaceFile,
+  onOpenExternalUrl,
 }: {
   serverId: string;
   workspaceId: string;
@@ -719,6 +728,7 @@ function ChatAgentContent({
   client: ReturnType<typeof useHostRuntimeClient>;
   isConnected: boolean;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
+  onOpenExternalUrl?: (url: string) => void;
 }) {
   const { t } = useTranslation();
   const { tabId } = usePaneContext();
@@ -1085,6 +1095,7 @@ function ChatAgentContent({
       onAttentionInputFocus={attentionController.clearOnInputFocus}
       onAttentionPromptSend={attentionController.clearOnPromptSend}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
+      onOpenExternalUrl={onOpenExternalUrl}
     />
   );
 }
@@ -1116,6 +1127,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   onAttentionInputFocus,
   onAttentionPromptSend,
   onOpenWorkspaceFile,
+  onOpenExternalUrl,
 }: {
   serverId: string;
   workspaceId: string;
@@ -1144,6 +1156,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   onAttentionInputFocus: () => void;
   onAttentionPromptSend: () => void;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
+  onOpenExternalUrl?: (url: string) => void;
 }) {
   const { t } = useTranslation();
   // The workspace sheet is for looking; Open as tab brings the agent back with its composer.
@@ -1286,6 +1299,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
           hasActiveComposer={hasActiveComposer}
           toast={toastApi}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
+          onOpenExternalUrl={onOpenExternalUrl}
         />
       </RenderProfile>
       {hasActiveComposer && !draft ? (
@@ -1470,6 +1484,7 @@ const AgentStreamSection = memo(function AgentStreamSection({
   hasActiveComposer,
   toast,
   onOpenWorkspaceFile,
+  onOpenExternalUrl,
 }: {
   streamViewRef: React.RefObject<AgentStreamViewHandle | null>;
   serverId: string;
@@ -1483,6 +1498,7 @@ const AgentStreamSection = memo(function AgentStreamSection({
   hasActiveComposer: boolean;
   toast: ReturnType<typeof useToastHost>["api"];
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
+  onOpenExternalUrl?: (url: string) => void;
 }) {
   const isCompactFormFactor = useIsCompactFormFactor();
   // The track bar's space is reserved whenever the bar is mounted, pills or not: pills come and go
@@ -1554,6 +1570,7 @@ const AgentStreamSection = memo(function AgentStreamSection({
         pendingMessageSubmissions={draftTimeline.pendingMessageSubmissions}
         turnPresentation={draftTimeline.turnPresentation}
         onOpenWorkspaceFile={onOpenWorkspaceFile}
+        onOpenExternalUrl={onOpenExternalUrl}
       />
     );
   }
@@ -1578,6 +1595,7 @@ const AgentStreamSection = memo(function AgentStreamSection({
       pendingMessageSubmissions={pendingMessageSubmissions}
       turnPresentation={turnPresentation}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
+      onOpenExternalUrl={onOpenExternalUrl}
     />
   );
 });

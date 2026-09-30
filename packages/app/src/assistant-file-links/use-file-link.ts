@@ -462,6 +462,10 @@ async function dispatchExternalUrl(input: {
     current.onOpenBrowserUrl(input.url);
     return;
   }
+  if (current.onOpenExternalUrl) {
+    await current.onOpenExternalUrl(input.url);
+    return;
+  }
   await openExternalUrl(input.url);
 }
 
