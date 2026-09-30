@@ -469,6 +469,10 @@ async function dispatchExternalUrl(input: {
     return;
   }
   try {
+    if (current.onOpenExternalUrl) {
+      await current.onOpenExternalUrl(input.url);
+      return;
+    }
     await openExternalUrl(input.url);
   } catch (error) {
     console.warn("[AssistantFileLink] Failed to open external URL", error);
