@@ -83,6 +83,7 @@ import {
   openPreferredWorkspacePreview,
   openPreferredWorkspaceTarget,
   openWorkspaceTargetBeside,
+  openWorkspaceTargetAtLocation,
 } from "@/workspace-tabs/open-beside";
 import { openWorkspacePullRequest } from "@/workspace-tabs/open-supporting-view";
 import { traceInstant } from "@/performance/native-trace";
@@ -135,6 +136,7 @@ import { useWorkspace } from "@/stores/session-store-hooks";
 import type { CheckoutStatusPayload } from "@/git/use-status-query";
 import { confirmDialog } from "@/utils/confirm-dialog";
 import { openExternalUrl } from "@/utils/open-external-url";
+import { openChatLink } from "@/assistant-file-links/open-chat-link";
 import { useArchiveAgent } from "@/hooks/use-archive-agent";
 import { useWorkspaceArchiveUndoRunning } from "@/workspace/archive-undo";
 import { useStableEvent } from "@/hooks/use-stable-event";
@@ -1377,6 +1379,7 @@ function WorkspaceScreenContent({
     [openTab],
   );
   const openInSidePane = useSettings((settings) => settings.openInSidePane);
+  const chatLinkBehavior = useSettings((settings) => settings.chatLinkBehavior);
   const pullRequestOpenLocation = useSettings((settings) => settings.pullRequestOpenLocation);
   const selectWorkspaceTabInPane = useWorkspaceLayoutStore((state) => state.selectTabInPane);
   const closeWorkspaceTab = useWorkspaceLayoutStore((state) => state.closeTab);
@@ -1943,6 +1946,36 @@ function WorkspaceScreenContent({
       );
     },
     [openWorkspaceTabFocused, persistenceKey],
+  );
+
+  const handleOpenChatLink = useCallback(
+    async (url: string) => {
+      if (!persistenceKey || !getIsElectron()) {
+        await openExternalUrl(url);
+        return;
+      }
+      await openChatLink({
+        url,
+        behavior: chatLinkBehavior,
+        askToOpenInternal: () =>
+          confirmDialog({
+            title: t("chatLink.title"),
+            message: t("chatLink.message", { url }),
+            confirmLabel: t("chatLink.internalTab"),
+            cancelLabel: t("chatLink.externalBrowser"),
+          }),
+        openInternal: (internalUrl, location) => {
+          const { browserId } = createWorkspaceBrowser({ initialUrl: internalUrl });
+          openWorkspaceTargetAtLocation({
+            workspaceKey: persistenceKey,
+            target: { kind: "browser", browserId },
+            location: location === "side" ? "side" : "main",
+          });
+        },
+        openExternal: openExternalUrl,
+      });
+    },
+    [chatLinkBehavior, persistenceKey, t],
   );
 
   useDesktopBrowserNewTabRequests({
@@ -3065,14 +3098,14 @@ function WorkspaceScreenContent({
             focusPaneBeforeOpen: input.focusPaneBeforeOpen,
           });
         },
-        onOpenUrlInBrowserTab: handleOpenUrlInBrowserTab,
+        onOpenUrlInBrowserTab: handleOpenChatLink,
         onOpenImportSheet: openImportSheet,
       }),
     [
       handleCloseTabById,
       panelRevisions,
       handleOpenWorkspaceFileFromPane,
-      handleOpenUrlInBrowserTab,
+      handleOpenChatLink,
       navigateToTabId,
       normalizedServerId,
       normalizedWorkspaceId,
