@@ -2422,6 +2422,12 @@ export const en = {
     externalBrowser: "External browser",
     dontAskAgain: "Don't ask again",
   },
+  chatLink: {
+    title: "Open URL",
+    message: "Open {{url}} in Paseo or your external browser?",
+    internalTab: "Internal browser — tab",
+    externalBrowser: "External browser",
+  },
   downloads: {
     requestTokenFailed: "Failed to request download token.",
     hostUnavailable: "Download host is unavailable.",
@@ -2770,6 +2776,9 @@ export const en = {
           chatFiles: {
             label: "Clicking a file in an agent chat",
             description: "Open file links and tool-call files beside the conversation",
+          },
+          chatLinks: {
+            label: "Clicking a URL in an agent chat",
           },
           diffFiles: {
             label: "Clicking a file in a diff",
@@ -3137,6 +3146,14 @@ export const en = {
         options: {
           ask: "Ask",
           inApp: "In Paseo",
+          external: "External browser",
+        },
+      },
+      chatLinks: {
+        options: {
+          ask: "Ask",
+          internalSide: "Internal browser — side",
+          internalTab: "Internal browser — tab",
           external: "External browser",
         },
       },
