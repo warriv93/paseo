@@ -21,7 +21,7 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import type { WorkspaceDescriptor } from "@/stores/session-store";
 import type { Theme } from "@/styles/theme";
 import { openExternalUrl } from "@/utils/open-external-url";
-import { openServiceUrl } from "@/utils/open-service-url";
+import { openServiceUrl, type ServiceUrlInAppLocation } from "@/utils/open-service-url";
 import { stripUrlProtocol } from "@/utils/workspace-script-links";
 import { ExitCodeBadge, ScriptIcon } from "./script-marks";
 import { scriptToneColorMapping, summarizeScripts, type ScriptsSummary } from "./script-status";
@@ -75,7 +75,7 @@ export interface UseWorkspaceScriptsMenuPagesInput {
   scripts: WorkspaceDescriptor["scripts"];
   liveTerminalIds: readonly string[];
   onViewTerminal: (terminalId: string) => void;
-  onOpenUrlInBrowserTab: (url: string) => void;
+  onOpenUrlInBrowserTab: (url: string, location?: ServiceUrlInAppLocation) => void;
 }
 
 export interface WorkspaceScriptsMenuPages {
@@ -268,7 +268,7 @@ interface ScriptPageProps {
   actions: WorkspaceScriptActions;
   liveTerminalId: string | null;
   onViewTerminal: (terminalId: string) => void;
-  onOpenUrlInBrowserTab: (url: string) => void;
+  onOpenUrlInBrowserTab: (url: string, location?: ServiceUrlInAppLocation) => void;
 }
 
 function ScriptPage(props: ScriptPageProps): ReactElement {

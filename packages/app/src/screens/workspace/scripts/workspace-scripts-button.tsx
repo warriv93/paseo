@@ -25,7 +25,7 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { MENU_ITEM_HEIGHT } from "@/components/ui/menu/menu-geometry";
 import { openExternalUrl } from "@/utils/open-external-url";
-import { openServiceUrl } from "@/utils/open-service-url";
+import { openServiceUrl, type ServiceUrlInAppLocation } from "@/utils/open-service-url";
 import { stripUrlProtocol, type WorkspaceScriptLinkTarget } from "@/utils/workspace-script-links";
 import type { Theme } from "@/styles/theme";
 import { HEADER_CONTROL_HEIGHT } from "@/components/ui/control-geometry";
@@ -43,7 +43,7 @@ interface WorkspaceScriptsButtonProps {
   scripts: WorkspaceDescriptor["scripts"];
   liveTerminalIds?: readonly string[];
   onViewTerminal?: (terminalId: string) => void;
-  onOpenUrlInBrowserTab?: (url: string) => void;
+  onOpenUrlInBrowserTab?: (url: string, location?: ServiceUrlInAppLocation) => void;
   hideLabels?: boolean;
 }
 
@@ -457,7 +457,7 @@ interface ScriptRowProps {
   liveTerminalIdSet: Set<string>;
   actions: WorkspaceScriptActions;
   onViewTerminal?: (terminalId: string) => void;
-  onOpenUrlInBrowserTab?: (url: string) => void;
+  onOpenUrlInBrowserTab?: (url: string, location?: ServiceUrlInAppLocation) => void;
 }
 
 function ScriptRow({

@@ -132,7 +132,7 @@ import {
 import { useWorkspace } from "@/stores/session-store-hooks";
 import type { CheckoutStatusPayload } from "@/git/use-status-query";
 import { openExternalUrl } from "@/utils/open-external-url";
-import { openChatLink } from "@/assistant-file-links/open-chat-link";
+import type { ServiceUrlInAppLocation } from "@/utils/open-service-url";
 import { openChatLink, resolveChatLinkDialogChoice } from "@/assistant-file-links/open-chat-link";
 import { useWorkspaceArchiveUndoRunning } from "@/workspace/archive-undo";
 import { useStableEvent } from "@/hooks/use-stable-event";
@@ -1942,7 +1942,7 @@ function WorkspaceScreenContent({
   );
 
   const handleOpenUrlInBrowserTab = useCallback(
-    (url: string, request?: { sourceBrowserId?: string }) => {
+    (url: string, request?: { sourceBrowserId?: string; location?: ServiceUrlInAppLocation }) => {
       if (!persistenceKey || !getIsElectron()) {
         void openExternalUrl(url);
         return;
@@ -1955,13 +1955,22 @@ function WorkspaceScreenContent({
         profileSlug: sourceRecord?.profileSlug,
         ...(sourceRecord?.routingMode ? { routingMode: sourceRecord.routingMode } : {}),
       });
+      if (request?.location === "side") {
+        openWorkspaceTargetAtLocation({
+          workspaceKey: persistenceKey,
+          target: { kind: "browser", browserId },
+          location: "side",
+          preferredMainPaneId: lastMainPaneId,
+        });
+        return;
+      }
       openWorkspaceTabFocused(
         persistenceKey,
         { kind: "browser", browserId },
         FOCUSED_PANE_PLACEMENT,
       );
     },
-    [openWorkspaceTabFocused, persistenceKey],
+    [lastMainPaneId, openWorkspaceTabFocused, persistenceKey],
   );
 
   const handleOpenChatLink = useCallback(
@@ -1999,6 +2008,12 @@ function WorkspaceScreenContent({
       });
     },
     [chatLinkBehavior, lastMainPaneId, persistenceKey, t],
+  );
+
+  const handleOpenServiceUrl = useCallback(
+    (url: string, location?: ServiceUrlInAppLocation) =>
+      handleOpenUrlInBrowserTab(url, { location }),
+    [handleOpenUrlInBrowserTab],
   );
 
   useDesktopBrowserNewTabRequests({
@@ -3018,7 +3033,7 @@ function WorkspaceScreenContent({
             scripts={workspaceDescriptor.scripts}
             liveTerminalIds={liveTerminalIds}
             onViewTerminal={handleViewScriptTerminal}
-            onOpenUrlInBrowserTab={handleOpenUrlInBrowserTab}
+            onOpenUrlInBrowserTab={handleOpenServiceUrl}
             hideLabels
           />
         ) : null}
@@ -3052,7 +3067,7 @@ function WorkspaceScreenContent({
       liveTerminalIds,
       scriptActions,
       handleViewScriptTerminal,
-      handleOpenUrlInBrowserTab,
+      handleOpenServiceUrl,
       explorerControls.headerAction,
       workspaceActionsInBar,
       isMobile,
@@ -3143,14 +3158,14 @@ function WorkspaceScreenContent({
       scripts: workspaceScripts,
       liveTerminalIds,
       onViewTerminal: handleViewScriptTerminal,
-      onOpenUrlInBrowserTab: handleOpenUrlInBrowserTab,
+      onOpenUrlInBrowserTab: handleOpenServiceUrl,
     }),
     [
       workspaceScripts,
       liveTerminalIds,
       scriptActions,
       handleViewScriptTerminal,
-      handleOpenUrlInBrowserTab,
+      handleOpenServiceUrl,
     ],
   );
   const renderWorkspaceTabSwitcher = useCallback(
