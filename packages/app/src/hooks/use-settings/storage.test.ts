@@ -468,6 +468,18 @@ describe("loadAppSettingsFromStorage", () => {
     expect(result.chatLinkBehavior).toBe("ask");
   });
 
+  it("keeps script service URLs opening in Paseo on the side", async () => {
+    const deps = makeDeps({
+      storage: createInMemoryKeyValueStorage({
+        [APP_SETTINGS_KEY]: JSON.stringify({ serviceUrlBehavior: "in-app-side" }),
+      }),
+    });
+
+    const result = await loadAppSettingsFromStorage(deps);
+
+    expect(result.serviceUrlBehavior).toBe("in-app-side");
+  });
+
   it("loads configured terminal scrollback lines from app settings", async () => {
     const deps = makeDeps({
       storage: createInMemoryKeyValueStorage({
