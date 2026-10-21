@@ -15,8 +15,9 @@ import {
 import { Dimensions, View, type Role, type StyleProp, type ViewStyle } from "react-native";
 import { FadeIn, FadeOut } from "react-native-reanimated";
 import { StyleSheet } from "react-native-unistyles";
+import { createPortal } from "react-dom";
 import { Portal } from "@gorhom/portal";
-import { OverlayLayerProvider, useOverlayLayer } from "@/lib/overlay-root";
+import { getOverlayRoot, OverlayLayerProvider, useOverlayLayer } from "@/lib/overlay-root";
 import { FloatingSurface } from "@/components/ui/floating";
 import { useFloatingPanelPortalHostName } from "@/components/ui/floating-panel-portal";
 import { isWeb } from "@/constants/platform";
@@ -315,16 +316,19 @@ export function HoverCardContent(props: HoverCardContentProps): ReactElement | n
   const ctx = useContext(HoverCardContext);
   const portalHostName = useFloatingPanelPortalHostName();
   if (!ctx?.open) return null;
-  return (
-    <Portal hostName={portalHostName}>
-      <HoverCardSurface
-        {...props}
-        layer={ctx.layer}
-        triggerRef={ctx.triggerRef}
-        contentRef={ctx.contentRef}
-      />
-    </Portal>
+  const surface = (
+    <HoverCardSurface
+      {...props}
+      layer={ctx.layer}
+      triggerRef={ctx.triggerRef}
+      contentRef={ctx.contentRef}
+    />
   );
+  // The workspace browser is a web surface that paints above the app tree; only the overlay root paints above it.
+  if (isWeb && typeof document !== "undefined") {
+    return createPortal(surface, getOverlayRoot());
+  }
+  return <Portal hostName={portalHostName}>{surface}</Portal>;
 }
 
 // A card above its trigger holds its bottom edge, so content that loads while it is open grows it
