@@ -17,8 +17,9 @@ import { Dimensions, View, type Role, type StyleProp, type ViewStyle } from "rea
 import { FadeIn, FadeOut } from "react-native-reanimated";
 import { StyleSheet } from "react-native-unistyles";
 import { Portal, usePortal } from "@gorhom/portal";
-import { OverlayLayerProvider, useOverlayLayer } from "@/lib/overlay-root";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { createPortal } from "react-dom";
+import { getOverlayRoot, OverlayLayerProvider, useOverlayLayer } from "@/lib/overlay-root";
 import { FloatingSurface } from "@/components/ui/floating";
 import { useFloatingPanelPortalHostName } from "@/components/ui/floating-panel-portal";
 import { isWeb } from "@/constants/platform";
@@ -400,17 +401,24 @@ export function HoverCardContent(props: HoverCardContentProps): ReactElement | n
   }, [closing, closingHere, finishClose, open, portalHostName]);
 
   if (!ctx || (!open && !closingHere)) return null;
+  const surface = (
+    <HoverCardSurface
+      {...props}
+      layer={ctx.layer}
+      triggerRef={ctx.triggerRef}
+      contentRef={ctx.contentRef}
+      closing={ctx.closing}
+      finishClose={ctx.finishClose}
+      pointerHandlers={ctx.contentPointerHandlers}
+    />
+  );
+  // The workspace browser is a web surface that paints above the app tree; only the overlay root paints above it.
+  if (isWeb && typeof document !== "undefined") {
+    return createPortal(surface, getOverlayRoot());
+  }
   return (
     <HoverCardPortal key={portalHostName} hostName={portalHostName}>
-      <HoverCardSurface
-        {...props}
-        layer={ctx.layer}
-        triggerRef={ctx.triggerRef}
-        contentRef={ctx.contentRef}
-        closing={ctx.closing}
-        finishClose={ctx.finishClose}
-        pointerHandlers={ctx.contentPointerHandlers}
-      />
+      {surface}
     </HoverCardPortal>
   );
 }
