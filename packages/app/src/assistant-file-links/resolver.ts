@@ -4,6 +4,7 @@ import {
   type AssistantFileLinkClassification,
   type InlinePathTarget,
 } from "./parse";
+import { deriveSiblingSearchRoots, findTouchedFile, type TouchedPath } from "./touched-paths";
 import { i18n } from "@/i18n/i18next";
 import { isAbsolutePath } from "@/utils/path";
 
@@ -160,6 +161,57 @@ export async function resolveMissingNestedRelativeFile(input: {
   } catch {
     return input.target;
   }
+}
+
+export interface FileLinkLookupFallback {
+  touchedFilePath: string | null;
+  searchRoots: string[];
+}
+
+export function planFileLinkLookupFallback(input: {
+  ambiguousQuery: string;
+  workspaceRoot?: string;
+  touchedPaths: readonly TouchedPath[];
+}): FileLinkLookupFallback {
+  const touchedFilePath = findTouchedFile({
+    touchedPaths: input.touchedPaths,
+    relativePath: input.ambiguousQuery,
+  });
+  if (touchedFilePath || !input.workspaceRoot) {
+    return { touchedFilePath, searchRoots: [] };
+  }
+  const searchRoots = deriveSiblingSearchRoots({
+    touchedPaths: input.touchedPaths,
+    workspaceRoot: input.workspaceRoot,
+  });
+  return { touchedFilePath: null, searchRoots };
+}
+
+/** Workspace lookup first, then the files this chat touched, then their sibling repos. */
+export async function resolveFileLinkLookup({
+  fallback,
+  ...input
+}: FetchDaemonResolutionInput & { fallback: FileLinkLookupFallback }): Promise<InlinePathTarget> {
+  try {
+    return await fetchDaemonResolution(input);
+  } catch (error) {
+    if (!(error instanceof UnresolvedFileLinkError)) {
+      throw error;
+    }
+  }
+  if (fallback.touchedFilePath) {
+    return { ...input.target, path: fallback.touchedFilePath };
+  }
+  for (const searchRoot of fallback.searchRoots) {
+    try {
+      return await fetchDaemonResolution({ ...input, workspaceRoot: searchRoot });
+    } catch (error) {
+      if (!(error instanceof UnresolvedFileLinkError)) {
+        throw error;
+      }
+    }
+  }
+  throw new UnresolvedFileLinkError(input.token);
 }
 
 export function classifyForResolution(
