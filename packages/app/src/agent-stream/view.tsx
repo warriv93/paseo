@@ -112,7 +112,12 @@ import {
 import { createAssistantImageOccurrenceKey } from "@/assistant-image/acquisition-cache";
 import { MarkdownOccurrenceContext } from "@/components/markdown/occurrence-context";
 import { AssistantSelectionCopySurface } from "@/assistant-selection-copy/surface";
-import { AssistantFileLinkResolverProvider, createInlinePathOpener } from "@/assistant-file-links";
+import {
+  AssistantFileLinkResolverProvider,
+  collectTouchedPaths,
+  createInlinePathOpener,
+  type TouchedPath,
+} from "@/assistant-file-links";
 import { useOpenOutsideWorkspaceFolder } from "@/workspace/open-in-file-manager/outside-folder";
 import {
   createWorkspaceFileTabTarget,
@@ -301,6 +306,15 @@ const AGENT_CAPABILITY_FLAG_KEYS: (keyof AgentCapabilityFlags)[] = [
 ];
 
 const EMPTY_STREAM_HEAD: StreamItem[] = [];
+
+function useStableTouchedPaths(touchedPaths: TouchedPath[]): readonly TouchedPath[] {
+  const signature = touchedPaths.map((touched) => `${touched.kind}:${touched.path}`).join("\n");
+  const stableRef = useRef<{ signature: string; touchedPaths: TouchedPath[] } | null>(null);
+  if (stableRef.current?.signature !== signature) {
+    stableRef.current = { signature, touchedPaths };
+  }
+  return stableRef.current.touchedPaths;
+}
 
 function useRetainedValue<T>(value: T, active: boolean): T {
   const retainedRef = useRef(value);
@@ -607,6 +621,15 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const effectiveStreamItems = useRetainedValue(streamItems, isActive);
     const effectiveStreamHead = useRetainedValue(streamHead, isActive);
     const effectiveTurnPresentation = useRetainedValue(turnPresentation, isActive);
+    const collectedTouchedPaths = useMemo(
+      () =>
+        collectTouchedPaths({
+          items: [...effectiveStreamItems, ...(effectiveStreamHead ?? [])],
+          cwd: workspaceRoot,
+        }),
+      [effectiveStreamItems, effectiveStreamHead, workspaceRoot],
+    );
+    const touchedPaths = useStableTouchedPaths(collectedTouchedPaths);
     const isTurnActive = effectiveTurnPresentation.isActive;
     const turnCollapse = useTurnCollapseControl({
       agentId,
@@ -843,6 +866,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
             serverId={resolvedServerId}
             workspaceId={context.workspaceId}
             workspaceRoot={workspaceRoot}
+            touchedPaths={touchedPaths}
             onOpenWorkspaceFile={handleInlinePathPress}
             onOpenExternalUrl={onOpenExternalUrl}
             toast={toast}
@@ -873,6 +897,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         onOpenExternalUrl,
         resolvedServerId,
         toast,
+        touchedPaths,
         workspaceRoot,
       ],
     );

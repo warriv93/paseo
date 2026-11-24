@@ -9,6 +9,7 @@ import type { ToastApi } from "@/components/toast-host";
 import type { InlinePathTarget } from "./parse";
 import { AssistantFileLinkResolverProvider } from "./provider";
 import type { DirectorySuggestionResult } from "./resolver";
+import type { TouchedPath } from "./touched-paths";
 import { useAssistantFileLinkActions, useFileLink } from "./use-file-link";
 import type { OpenFileDisposition } from "@/workspace/file-open";
 
@@ -59,6 +60,10 @@ interface OpenedFile {
   disposition: OpenFileDisposition;
 }
 
+function openedPaths(openedFiles: OpenedFile[]): string[] {
+  return openedFiles.map((opened) => opened.target.path);
+}
+
 interface TestClient {
   getDirectorySuggestions: (input: {
     query: string;
@@ -93,6 +98,7 @@ function createWrapper(input: {
   openedFiles: OpenedFile[];
   onOpenExternalUrl?: (url: string) => void;
   toast?: ToastApi;
+  touchedPaths?: TouchedPath[];
 }) {
   const queryClient = createQueryClient();
   return function Wrapper({ children }: { children: ReactNode }) {
@@ -109,6 +115,7 @@ function createWrapper(input: {
           client={input.client}
           serverId="server-1"
           workspaceRoot="/Users/test/project"
+          touchedPaths={input.touchedPaths}
           onOpenWorkspaceFile={openWorkspaceFile}
           onOpenExternalUrl={input.onOpenExternalUrl}
           toast={input.toast}
@@ -457,4 +464,166 @@ describe("inspecting a link before acting on it", () => {
   });
 });
 
+describe("useFileLink outside the workspace", () => {
+  const INLINE_SOURCE = {
+    href: "form/Code.js:12",
+    text: "form/Code.js:12",
+    sourceType: "inline-code" as const,
+  };
+  const DEV_SUPPORT_CODE = "/Users/test/dev-support/form/Code.js";
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("opens a file the chat touched when the workspace has no match", async () => {
+    const getDirectorySuggestions = vi.fn(async () => resolvedSuggestions([]));
+    const openedFiles: OpenedFile[] = [];
+    const { result } = renderHook(() => useFileLink(INLINE_SOURCE), {
+      wrapper: createWrapper({
+        client: { getDirectorySuggestions },
+        openedFiles,
+        touchedPaths: [
+          { path: "/Users/test/dev-support/xform/Code.js", kind: "file" },
+          { path: DEV_SUPPORT_CODE, kind: "file" },
+        ],
+      }),
+    });
+
+    act(() => {
+      result.current.onPress();
+    });
+    await waitFor(() => {
+      expect(openedFiles).toEqual([
+        {
+          target: {
+            raw: "form/Code.js:12",
+            path: DEV_SUPPORT_CODE,
+            lineStart: 12,
+            lineEnd: undefined,
+          },
+          disposition: "preferred",
+        },
+      ]);
+    });
+    expect(getDirectorySuggestions).toHaveBeenCalledTimes(1);
+  });
+
+  it("searches the sibling repo of a touched path when no touched file matches", async () => {
+    const getDirectorySuggestions = vi.fn(async (input: { cwd: string }) =>
+      input.cwd === "/Users/test/dev-support"
+        ? resolvedSuggestions([{ path: "form/Code.js", kind: "file" }])
+        : resolvedSuggestions([]),
+    );
+    const openedFiles: OpenedFile[] = [];
+    const { result } = renderHook(() => useFileLink(INLINE_SOURCE), {
+      wrapper: createWrapper({
+        client: { getDirectorySuggestions },
+        openedFiles,
+        touchedPaths: [{ path: "/Users/test/dev-support/README.md", kind: "file" }],
+      }),
+    });
+
+    act(() => {
+      result.current.onPress();
+    });
+    await waitFor(() => {
+      expect(openedPaths(openedFiles)).toEqual([DEV_SUPPORT_CODE]);
+    });
+    expect(getDirectorySuggestions.mock.calls.map(([input]) => input.cwd)).toEqual([
+      "/Users/test/project",
+      "/Users/test/dev-support",
+    ]);
+  });
+
+  it("shows the not-found toast when neither the workspace nor touched paths match", async () => {
+    const getDirectorySuggestions = vi.fn(async () => resolvedSuggestions([]));
+    const openedFiles: OpenedFile[] = [];
+    const toast = createToast();
+    const { result } = renderHook(() => useFileLink(INLINE_SOURCE), {
+      wrapper: createWrapper({
+        client: { getDirectorySuggestions },
+        openedFiles,
+        toast,
+        touchedPaths: [{ path: "/Users/test/dev-support/README.md", kind: "file" }],
+      }),
+    });
+
+    act(() => {
+      result.current.onPress();
+    });
+    await waitFor(() => {
+      expect(toast.show).toHaveBeenCalledWith("No file found for form/Code.js:12", {
+        variant: "error",
+        testID: "assistant-file-link-not-found-toast",
+      });
+    });
+    expect(openedFiles).toEqual([]);
+  });
+
+  it("does not reuse a cached result after the chat touches a newer match", async () => {
+    const getDirectorySuggestions = vi.fn(async () => resolvedSuggestions([]));
+    const openedFiles: OpenedFile[] = [];
+    const queryClient = createQueryClient();
+    const archiveCode = "/Users/test/archive/form/Code.js";
+
+    function Wrapper({ children }: { children: ReactNode }) {
+      const [touchedPaths, setTouchedPaths] = useState<TouchedPath[]>([
+        { path: archiveCode, kind: "file" },
+      ]);
+      const client = useMemo(() => ({ getDirectorySuggestions }), []);
+      const openWorkspaceFile = useCallback(
+        (target: InlinePathTarget, disposition: OpenFileDisposition) => {
+          openedFiles.push({ target, disposition });
+        },
+        [],
+      );
+      return (
+        <QueryClientProvider client={queryClient}>
+          <AssistantFileLinkResolverProvider
+            client={client}
+            serverId="server-1"
+            workspaceRoot="/Users/test/project"
+            touchedPaths={touchedPaths}
+            onOpenWorkspaceFile={openWorkspaceFile}
+          >
+            <TouchedPathsContext.Provider value={setTouchedPaths}>
+              {children}
+            </TouchedPathsContext.Provider>
+          </AssistantFileLinkResolverProvider>
+        </QueryClientProvider>
+      );
+    }
+
+    const { result } = renderHook(
+      () => ({
+        link: useFileLink(INLINE_SOURCE),
+        setTouchedPaths: React.useContext(TouchedPathsContext),
+      }),
+      { wrapper: Wrapper },
+    );
+
+    act(() => {
+      result.current.link.onPress();
+    });
+    await waitFor(() => {
+      expect(openedPaths(openedFiles)).toEqual([archiveCode]);
+    });
+
+    act(() => {
+      result.current.setTouchedPaths([
+        { path: DEV_SUPPORT_CODE, kind: "file" },
+        { path: archiveCode, kind: "file" },
+      ]);
+    });
+    act(() => {
+      result.current.link.onPress();
+    });
+    await waitFor(() => {
+      expect(openedPaths(openedFiles)).toEqual([archiveCode, DEV_SUPPORT_CODE]);
+    });
+  });
+});
+
 const WorkspaceSwitchContext = React.createContext<(workspaceRoot: string) => void>(() => {});
+const TouchedPathsContext = React.createContext<(touchedPaths: TouchedPath[]) => void>(() => {});
