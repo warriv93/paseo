@@ -10,6 +10,7 @@ export {
   type AssistantFileLinkResolverProviderProps,
 } from "./provider";
 export type { AssistantFileLinkSource } from "./resolver";
+export { collectTouchedPaths, type TouchedPath } from "./touched-paths";
 export {
   useAssistantFileLinkActions,
   useFileLink,

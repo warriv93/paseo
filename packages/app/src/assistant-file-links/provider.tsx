@@ -12,6 +12,7 @@ import type { ToastApi } from "@/components/toast-host";
 import type { OpenFileDisposition } from "@/workspace/file-open";
 import type { InlinePathTarget } from "./parse";
 import type { AssistantFileLinkContext, GetDirectorySuggestions } from "./resolver";
+import type { TouchedPath } from "./touched-paths";
 
 export interface AssistantFileLinkDaemonClient {
   readFile?: import("@getpaseo/client/internal/daemon-client").DaemonClient["readFile"];
@@ -27,6 +28,7 @@ export interface AssistantFileLinkResolverConfig {
   workspaceId?: string;
   workspaceRoot?: string;
   relativePathBase?: string;
+  touchedPaths?: readonly TouchedPath[];
   onOpenWorkspaceFile?: (target: InlinePathTarget, disposition: OpenFileDisposition) => void;
   onOpenBrowserUrl?: (url: string) => void;
   onOpenExternalUrl?: (url: string) => void | Promise<void>;
@@ -63,6 +65,7 @@ export function AssistantFileLinkResolverProvider({
   workspaceId,
   workspaceRoot,
   relativePathBase,
+  touchedPaths,
   onOpenWorkspaceFile,
   onOpenBrowserUrl,
   onOpenExternalUrl,
@@ -75,6 +78,7 @@ export function AssistantFileLinkResolverProvider({
     workspaceId,
     workspaceRoot,
     relativePathBase,
+    touchedPaths,
     onOpenWorkspaceFile,
     onOpenBrowserUrl,
     onOpenExternalUrl,
@@ -86,6 +90,7 @@ export function AssistantFileLinkResolverProvider({
     workspaceId,
     workspaceRoot,
     relativePathBase,
+    touchedPaths,
     onOpenWorkspaceFile,
     onOpenBrowserUrl,
     onOpenExternalUrl,

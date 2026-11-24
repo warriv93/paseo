@@ -14,11 +14,14 @@ import {
 } from "./provider";
 import {
   classifyForResolution,
-  fetchDaemonResolution,
+  planFileLinkLookupFallback,
+  resolveFileLinkLookup,
   type AssistantFileLinkResolution,
   type AssistantFileLinkSource,
   type AssistantFileLinkContext,
+  type FileLinkLookupFallback,
 } from "./resolver";
+import type { TouchedPath } from "./touched-paths";
 
 export interface UseFileLinkResult {
   target: InlinePathTarget | null;
@@ -59,6 +62,8 @@ interface AssistantFileLinkLookupKey {
   path: string;
   lineStart: number | null;
   lineEnd: number | null;
+  touchedFilePath: string | null;
+  searchRoots: string[];
 }
 
 type AssistantFileLinkQueryKey = readonly [
@@ -69,6 +74,8 @@ type AssistantFileLinkQueryKey = readonly [
 ];
 
 const DISABLED_QUERY_KEY = ["assistantFileLink", null, null, null] as const;
+const NO_TOUCHED_PATHS: readonly TouchedPath[] = [];
+const NO_LOOKUP_FALLBACK: FileLinkLookupFallback = { touchedFilePath: null, searchRoots: [] };
 
 export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult {
   const { t } = useTranslation();
@@ -79,6 +86,7 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
   const workspaceRoot = activeConfig.workspaceRoot;
   const relativePathBase = activeConfig.relativePathBase;
   const serverId = activeConfig.serverId;
+  const touchedPaths = activeConfig.touchedPaths ?? NO_TOUCHED_PATHS;
   const resolution = useMemo(
     () =>
       classifyForResolution(stableSource, {
@@ -87,6 +95,17 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
       }),
     [stableSource, workspaceRoot, relativePathBase],
   );
+  const fallback = useMemo(
+    () =>
+      resolution.kind === "needsLookup"
+        ? planFileLinkLookupFallback({
+            ambiguousQuery: resolution.ambiguousQuery,
+            workspaceRoot,
+            touchedPaths,
+          })
+        : NO_LOOKUP_FALLBACK,
+    [resolution, workspaceRoot, touchedPaths],
+  );
   const queryKey = useMemo(
     () =>
       resolution.kind === "needsLookup"
@@ -94,9 +113,10 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
             serverId,
             workspaceRoot,
             resolution,
+            fallback,
           })
         : DISABLED_QUERY_KEY,
-    [resolution, serverId, workspaceRoot],
+    [resolution, serverId, workspaceRoot, fallback],
   );
 
   const query = useQuery({
@@ -105,12 +125,13 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
       if (resolution.kind !== "needsLookup") {
         throw new Error("Assistant file link lookup requested for a sync link.");
       }
-      return fetchDaemonResolution({
+      return resolveFileLinkLookup({
         ambiguousQuery: resolution.ambiguousQuery,
         token: resolution.token,
         target: resolution.target,
         workspaceRoot,
         getDirectorySuggestions: context.getDirectorySuggestions,
+        fallback,
       });
     },
     enabled: false,
@@ -138,12 +159,13 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
     void queryClient.prefetchQuery({
       queryKey,
       queryFn: () =>
-        fetchDaemonResolution({
+        resolveFileLinkLookup({
           ambiguousQuery: resolution.ambiguousQuery,
           token: resolution.token,
           target: resolution.target,
           workspaceRoot,
           getDirectorySuggestions: context.getDirectorySuggestions,
+          fallback,
         }),
       retry: 0,
       staleTime: Infinity,
@@ -211,7 +233,8 @@ function inspectAssistantFileLink(input: {
   queryClient: ReturnType<typeof useQueryClient>;
   formatNoFileFoundMessage: (token: string) => string;
 }): AssistantFileLinkInspection | null {
-  const { serverId, workspaceRoot, relativePathBase, client } = input.context.configRef.current;
+  const { serverId, workspaceRoot, relativePathBase, client, touchedPaths } =
+    input.context.configRef.current;
   const resolution = classifyForResolution(input.source, { workspaceRoot, relativePathBase });
   if (resolution.kind === "resolved" && resolution.value.kind !== "file") {
     return resolution.value.kind === "external" ? { kind: "url", url: resolution.value.url } : null;
@@ -233,6 +256,7 @@ function inspectAssistantFileLink(input: {
               workspaceRoot,
               context: input.context,
               queryClient: input.queryClient,
+              touchedPaths: touchedPaths ?? NO_TOUCHED_PATHS,
             })
           : target;
       const destination = await resolveInlinePathDestination({
@@ -283,17 +307,24 @@ function fetchLookup(input: {
   workspaceRoot?: string;
   context: AssistantFileLinkResolverContextValue;
   queryClient: ReturnType<typeof useQueryClient>;
+  touchedPaths: readonly TouchedPath[];
 }): Promise<InlinePathTarget> {
   const { resolution, serverId, workspaceRoot } = input;
+  const fallback = planFileLinkLookupFallback({
+    ambiguousQuery: resolution.ambiguousQuery,
+    workspaceRoot,
+    touchedPaths: input.touchedPaths,
+  });
   return input.queryClient.fetchQuery({
-    queryKey: assistantFileLinkQueryKey({ serverId, workspaceRoot, resolution }),
+    queryKey: assistantFileLinkQueryKey({ serverId, workspaceRoot, resolution, fallback }),
     queryFn: () =>
-      fetchDaemonResolution({
+      resolveFileLinkLookup({
         ambiguousQuery: resolution.ambiguousQuery,
         token: resolution.token,
         target: resolution.target,
         workspaceRoot,
         getDirectorySuggestions: input.context.getDirectorySuggestions,
+        fallback,
       }),
     retry: 0,
     staleTime: Infinity,
@@ -332,6 +363,7 @@ function openAssistantFileLink(input: {
         workspaceRoot: capturedConfig.workspaceRoot,
         context: input.context,
         queryClient: input.queryClient,
+        touchedPaths: capturedConfig.touchedPaths ?? NO_TOUCHED_PATHS,
       });
       await dispatchFileTarget({
         target,
@@ -382,6 +414,7 @@ function assistantFileLinkQueryKey(input: {
   serverId?: string;
   workspaceRoot?: string;
   resolution: Extract<AssistantFileLinkResolution, { kind: "needsLookup" }>;
+  fallback: FileLinkLookupFallback;
 }): AssistantFileLinkQueryKey {
   return [
     "assistantFileLink",
@@ -392,6 +425,8 @@ function assistantFileLinkQueryKey(input: {
       path: input.resolution.target.path,
       lineStart: input.resolution.target.lineStart ?? null,
       lineEnd: input.resolution.target.lineEnd ?? null,
+      touchedFilePath: input.fallback.touchedFilePath,
+      searchRoots: input.fallback.searchRoots,
     },
   ];
 }

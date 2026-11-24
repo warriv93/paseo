@@ -7,6 +7,8 @@ import {
   classifyForResolution,
   fetchDaemonResolution,
   getAssistantFileLinkToken,
+  planFileLinkLookupFallback,
+  resolveFileLinkLookup,
   resolveMissingNestedRelativeFile,
   UnresolvedFileLinkError,
   type AssistantFileLinkContext,
@@ -14,6 +16,7 @@ import {
   type DirectorySuggestionResult,
   type GetDirectorySuggestions,
 } from "./resolver";
+import type { TouchedPath } from "./touched-paths";
 
 const CONTEXT: AssistantFileLinkContext = {
   workspaceRoot: "/Users/test/project",
@@ -590,6 +593,134 @@ describe("resolveMissingNestedRelativeFile", () => {
       },
     ]);
     expect(result.path).toBe("C:/repo/repo-a/schema/x.md");
+  });
+});
+
+describe("resolveFileLinkLookup", () => {
+  const workspaceRoot = "/Users/test/gitrepos/monitoring-service";
+  const target = {
+    raw: "form/Code.js:12",
+    path: `${workspaceRoot}/form/Code.js`,
+    lineStart: 12,
+    lineEnd: undefined,
+  };
+  const touchedPaths: TouchedPath[] = [
+    { path: "/Users/test/gitrepos/dev-support/form/Code.js", kind: "file" },
+  ];
+
+  function lookup(input: {
+    touchedPaths: TouchedPath[];
+    getDirectorySuggestions: GetDirectorySuggestions;
+  }) {
+    return resolveFileLinkLookup({
+      ambiguousQuery: "form/Code.js",
+      token: "form/Code.js:12",
+      target,
+      workspaceRoot,
+      getDirectorySuggestions: input.getDirectorySuggestions,
+      fallback: planFileLinkLookupFallback({
+        ambiguousQuery: "form/Code.js",
+        workspaceRoot,
+        touchedPaths: input.touchedPaths,
+      }),
+    });
+  }
+
+  it("keeps a workspace hit ahead of touched paths", async () => {
+    const { getDirectorySuggestions, searches } = suggestionsFromMap({
+      "form/Code.js": [{ path: "web/form/Code.js", kind: "file" }],
+    });
+
+    const result = await lookup({ touchedPaths, getDirectorySuggestions });
+
+    expect(result).toEqual({ ...target, path: `${workspaceRoot}/web/form/Code.js` });
+    expect(searches.map((search) => search.cwd)).toEqual([workspaceRoot]);
+  });
+
+  it("opens the touched file with the link's lines when the workspace has no match", async () => {
+    const { getDirectorySuggestions, searches } = suggestionsFromMap({});
+
+    const result = await lookup({ touchedPaths, getDirectorySuggestions });
+
+    expect(result).toEqual({
+      raw: "form/Code.js:12",
+      path: "/Users/test/gitrepos/dev-support/form/Code.js",
+      lineStart: 12,
+      lineEnd: undefined,
+    });
+    expect(searches.map((search) => search.cwd)).toEqual([workspaceRoot]);
+  });
+
+  it("opens the touched file when the workspace lookup fails", async () => {
+    const result = await lookup({ touchedPaths, getDirectorySuggestions: unavailableSuggestions });
+
+    expect(result.path).toBe("/Users/test/gitrepos/dev-support/form/Code.js");
+  });
+
+  it("searches sibling roots of touched paths in recency order and stops at the first hit", async () => {
+    const searches: string[] = [];
+    const getDirectorySuggestions: GetDirectorySuggestions = async (input) => {
+      searches.push(input.cwd);
+      return input.cwd === "/Users/test/gitrepos/dev-support"
+        ? resolvedSuggestions([{ path: "form/Code.js", kind: "file" }])
+        : resolvedSuggestions([]);
+    };
+
+    const result = await lookup({
+      touchedPaths: [
+        { path: "/Users/test/gitrepos/infra", kind: "directory" },
+        { path: "/Users/test/gitrepos/dev-support/README.md", kind: "file" },
+        { path: "/Users/test/gitrepos/archive/old.md", kind: "file" },
+      ],
+      getDirectorySuggestions,
+    });
+
+    expect(result).toEqual({ ...target, path: "/Users/test/gitrepos/dev-support/form/Code.js" });
+    expect(searches).toEqual([
+      workspaceRoot,
+      "/Users/test/gitrepos/infra",
+      "/Users/test/gitrepos/dev-support",
+    ]);
+  });
+
+  it("throws the unresolved error when no lookup finds the file", async () => {
+    const { getDirectorySuggestions, searches } = suggestionsFromMap({});
+
+    await expect(
+      lookup({
+        touchedPaths: [{ path: "/Users/test/gitrepos/dev-support/xform/Code.js", kind: "file" }],
+        getDirectorySuggestions,
+      }),
+    ).rejects.toEqual(new UnresolvedFileLinkError("form/Code.js:12"));
+    expect(searches.map((search) => search.cwd)).toEqual([
+      workspaceRoot,
+      "/Users/test/gitrepos/dev-support",
+    ]);
+  });
+});
+
+describe("planFileLinkLookupFallback", () => {
+  it("skips sibling searches when a touched file matches", () => {
+    expect(
+      planFileLinkLookupFallback({
+        ambiguousQuery: "Code.js",
+        workspaceRoot: "/a/repo",
+        touchedPaths: [
+          { path: "/a/other/README.md", kind: "file" },
+          { path: "/a/dev/Code.js", kind: "file" },
+        ],
+      }),
+    ).toEqual({ touchedFilePath: "/a/dev/Code.js", searchRoots: [] });
+  });
+
+  it("lists sibling roots when no touched file matches", () => {
+    expect(
+      planFileLinkLookupFallback({
+        ambiguousQuery: "Code.js",
+        workspaceRoot: "/a/repo",
+        touchedPaths: [{ path: "/a/other/README.md", kind: "file" }],
+      }),
+    ).toEqual({ touchedFilePath: null, searchRoots: ["/a/other"] });
   });
 });
 
