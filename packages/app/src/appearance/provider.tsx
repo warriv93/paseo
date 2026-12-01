@@ -8,12 +8,7 @@ import {
   useState,
 } from "react";
 import { UnistylesRuntime } from "react-native-unistyles";
-import {
-  DEFAULT_THEME_PREFERENCE,
-  resolveContentMaxWidth,
-  useAppSettings,
-  type AppSettings,
-} from "@/hooks/use-settings";
+import { resolveContentMaxWidth, useAppSettings, type AppSettings } from "@/hooks/use-settings";
 import {
   rememberPluginThemeHost,
   usePluginThemeCatalog,
@@ -21,6 +16,7 @@ import {
 } from "@/plugins/themes";
 import { PLUGIN_THEME_NAMES, PLUGIN_THEME_PREFERENCE, THEME_TO_UNISTYLES } from "@/styles/theme";
 import { applyAppearance } from "./apply";
+import { followsSystemColorScheme, resolveBuiltInThemePreference, useThemeResync } from "./resync";
 import { AppearanceSystemBars } from "./system-bars";
 
 interface ContributedThemes {
@@ -45,8 +41,7 @@ function applyTheme({ preference, contributedTheme }: ApplyThemeInput): void {
     return;
   }
 
-  const builtInPreference =
-    preference === PLUGIN_THEME_PREFERENCE ? DEFAULT_THEME_PREFERENCE : preference;
+  const builtInPreference = resolveBuiltInThemePreference(preference);
   if (builtInPreference === "auto") {
     UnistylesRuntime.setAdaptiveThemes(true);
     return;
@@ -91,6 +86,10 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     contentMaxWidth,
     settings.syntaxTheme,
   ]);
+  useThemeResync(
+    !isLoading &&
+      followsSystemColorScheme({ preference: settings.theme, contributedTheme: selected }),
+  );
 
   const select = useCallback(
     (option: PluginThemeOption) => {
