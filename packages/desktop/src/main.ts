@@ -25,6 +25,7 @@ import {
   Menu,
   ipcMain,
   nativeImage,
+  nativeTheme,
   net,
   protocol,
   screen,
@@ -63,6 +64,7 @@ import { createBrowserCaptureService } from "./features/browser-capture.js";
 import { registerEditorTargetHandlers } from "./features/editor-targets/ipc.js";
 import { resolveAppIconPath } from "./features/stamped-icon.js";
 import { setupApplicationMenu } from "./features/menu.js";
+import { forwardSystemAppearance } from "./features/system-appearance.js";
 import {
   BROWSER_NEW_TAB_REQUEST_EVENT,
   buildBrowserPopupWebPreferences,
@@ -1259,6 +1261,7 @@ async function bootstrap(): Promise<void> {
   registerEditorTargetHandlers();
   registerBrowserAutomationIpc();
   browserProxy.registerIpc();
+  forwardSystemAppearance({ nativeTheme, getWindows: () => BrowserWindow.getAllWindows() });
 
   // In-app "Open in new window": opens a window that lands on the given project
   // via the same open-project flow as a CLI launch (no move, no ownership).
