@@ -125,6 +125,7 @@ import {
 import { runDesktopStartup } from "./desktop-startup.js";
 import { registerBrowserAutomationIpc } from "./features/browser-automation/ipc.js";
 import { BrowserKeyboard } from "./features/browser-keyboard/index.js";
+import { applyPlainChromeUserAgentToBrowserSession } from "./features/browser-user-agent/index.js";
 import { installAppUpdateOnQuit, startAppUpdatePacing } from "./features/auto-updater.js";
 import {
   buildInternalLinkRoute,
@@ -1262,6 +1263,7 @@ async function bootstrap(): Promise<void> {
   registerBrowserAutomationIpc();
   browserProxy.registerIpc();
   forwardSystemAppearance({ nativeTheme, getWindows: () => BrowserWindow.getAllWindows() });
+  applyPlainChromeUserAgentToBrowserSession(app.getName());
 
   // In-app "Open in new window": opens a window that lands on the given project
   // via the same open-project flow as a CLI launch (no move, no ownership).
