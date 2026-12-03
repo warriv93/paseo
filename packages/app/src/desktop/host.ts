@@ -71,6 +71,8 @@ export interface DesktopNotificationBridge {
 
 export interface DesktopOpenerBridge {
   openUrl?: (url: string) => Promise<void>;
+  openUrlExternally?: (url: string) => Promise<void>;
+  setUrlInterceptor?: (interceptor: ((url: string) => Promise<boolean>) | null) => void;
 }
 
 export interface DesktopEditorTargetDescriptor {

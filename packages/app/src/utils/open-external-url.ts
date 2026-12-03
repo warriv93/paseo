@@ -7,7 +7,8 @@ import { isHttpUrl } from "./http-url";
 export async function openExternalUrl(url: string): Promise<void> {
   if (!isHttpUrl(url)) return;
   if (isWeb) {
-    const opener = getDesktopHost()?.opener?.openUrl;
+    const desktopOpener = getDesktopHost()?.opener;
+    const opener = desktopOpener?.openUrlExternally ?? desktopOpener?.openUrl;
     if (typeof opener === "function") {
       await opener(url);
       return;
