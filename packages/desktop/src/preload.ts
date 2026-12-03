@@ -30,6 +30,11 @@ function readWindowChromeMode(): DesktopWindowChromeMode {
   return process.platform === "linux" ? "custom-linux" : "custom-windows";
 }
 
+// Plugins open links through this bridge directly, so the focused workspace intercepts them to
+// apply the chat link setting.
+type UrlInterceptor = (url: string) => Promise<boolean>;
+let urlInterceptor: UrlInterceptor | null = null;
+
 interface AttachedBrowserRegistration {
   partition: string;
   browserId: string;
@@ -104,7 +109,14 @@ contextBridge.exposeInMainWorld("paseoDesktop", {
       ipcRenderer.invoke("paseo:notification:send", payload),
   },
   opener: {
-    openUrl: (url: string) => ipcRenderer.invoke("paseo:opener:openUrl", url),
+    openUrl: async (url: string) => {
+      if (urlInterceptor && (await urlInterceptor(url))) return;
+      return ipcRenderer.invoke("paseo:opener:openUrl", url);
+    },
+    openUrlExternally: (url: string) => ipcRenderer.invoke("paseo:opener:openUrl", url),
+    setUrlInterceptor: (interceptor: UrlInterceptor | null) => {
+      urlInterceptor = interceptor;
+    },
     listAllowedProtocols: () =>
       ipcRenderer.invoke("paseo:opener:listAllowedProtocols") as Promise<string[]>,
     resetAllowedProtocols: () =>
