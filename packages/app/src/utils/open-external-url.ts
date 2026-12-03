@@ -17,7 +17,10 @@ export interface LinkOpenerDeps {
 
 const DEFAULT_DEPS: LinkOpenerDeps = {
   isWeb,
-  getDesktopOpenUrl: () => getDesktopHost()?.opener?.openUrl,
+  getDesktopOpenUrl: () => {
+    const opener = getDesktopHost()?.opener;
+    return opener?.openUrlExternally ?? opener?.openUrl;
+  },
   openBrowserWindow: (url) => {
     window.open(url, "_blank", "noopener,noreferrer");
   },

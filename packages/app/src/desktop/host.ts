@@ -76,6 +76,8 @@ export interface DesktopOpenerBridge {
   openUrl?: (url: string) => Promise<void>;
   listAllowedProtocols?: () => Promise<string[]>;
   resetAllowedProtocols?: () => Promise<void>;
+  openUrlExternally?: (url: string) => Promise<void>;
+  setUrlInterceptor?: (interceptor: ((url: string) => Promise<boolean>) | null) => void;
 }
 
 export interface DesktopEditorTargetDescriptor {

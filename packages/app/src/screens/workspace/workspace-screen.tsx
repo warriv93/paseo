@@ -37,6 +37,7 @@ import {
 } from "react";
 import { useStoreWithEqualityFn } from "zustand/traditional";
 import { useIsFocused } from "expo-router/react-navigation";
+import { routeHostUrlOpens } from "@/desktop/route-host-url-opens";
 import { BackHandler, Text, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, type Href } from "expo-router";
@@ -1973,6 +1974,12 @@ function WorkspaceScreenContent({
       handleOpenUrlInBrowserTab(url, { location }),
     [handleOpenUrlInBrowserTab],
   );
+
+  useEffect(() => {
+    const opener = getDesktopHost()?.opener;
+    if (!isRouteFocused || !opener) return;
+    return routeHostUrlOpens(opener, handleOpenChatLink);
+  }, [handleOpenChatLink, isRouteFocused]);
 
   useDesktopBrowserNewTabRequests({
     enabled: Boolean(persistenceKey),
