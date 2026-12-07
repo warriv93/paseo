@@ -3584,7 +3584,7 @@ describe("processTimelineResponse", () => {
         {
           event: makeTimelineEvent("current chunk"),
           timestamp: new Date(3000),
-          timelineCursor: { epoch: "epoch-1", seq: 3 },
+          timelineCursor: { epoch: "epoch-1", seq: 3, anchorSeq: 3 },
         },
         {
           event: {
@@ -3597,7 +3597,7 @@ describe("processTimelineResponse", () => {
             }).item,
           } as AgentStreamEventPayload,
           timestamp: new Date(6000),
-          timelineCursor: { epoch: "epoch-1", seq: 6 },
+          timelineCursor: { epoch: "epoch-1", seq: 6, anchorSeq: 6 },
         },
       ],
       { source: "canonical" },
@@ -3665,7 +3665,7 @@ describe("processTimelineResponse", () => {
         {
           event: makeTimelineEvent("current chunk"),
           timestamp: new Date(3000),
-          timelineCursor: { epoch: "epoch-1", seq: 3 },
+          timelineCursor: { epoch: "epoch-1", seq: 3, anchorSeq: 3 },
         },
         {
           event: {
@@ -3674,7 +3674,7 @@ describe("processTimelineResponse", () => {
             item: makePluginTimelineEntry(4, "complete").item,
           },
           timestamp: new Date(4000),
-          timelineCursor: { epoch: "epoch-1", seq: 4 },
+          timelineCursor: { epoch: "epoch-1", seq: 4, anchorSeq: 4 },
         },
       ],
       { source: "canonical" },
