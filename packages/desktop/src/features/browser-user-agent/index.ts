@@ -1,5 +1,5 @@
-import { session } from "electron";
-import { PASEO_BROWSER_PROFILE_PARTITION } from "../browser-profile.js";
+import { app, session, type Session } from "electron";
+import { PASEO_BROWSER_PROFILE_PARTITION } from "../browser-partition.js";
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -18,7 +18,11 @@ export function toPlainChromeUserAgent(userAgent: string, appName: string): stri
 }
 
 // Sites treat the app and Electron tokens as an embedded browser and restrict sign-in.
-export function applyPlainChromeUserAgentToBrowserSession(appName: string): void {
-  const browserSession = session.fromPartition(PASEO_BROWSER_PROFILE_PARTITION);
-  browserSession.setUserAgent(toPlainChromeUserAgent(browserSession.getUserAgent(), appName));
+export function applyPlainChromeUserAgentToBrowserSessions(appName: string): void {
+  const applyTo = (browserSession: Session) =>
+    browserSession.setUserAgent(toPlainChromeUserAgent(browserSession.getUserAgent(), appName));
+  applyTo(session.fromPartition(PASEO_BROWSER_PROFILE_PARTITION));
+  app.on("session-created", (created) => {
+    if (created !== session.defaultSession) applyTo(created);
+  });
 }
