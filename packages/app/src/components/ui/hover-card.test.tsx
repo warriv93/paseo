@@ -11,6 +11,14 @@ vi.mock("@/constants/platform", () => ({
   isNative: false,
 }));
 
+vi.mock("@/hooks/pointer-capabilities", () => ({
+  usePointerCapabilities: () => ({ finePointer: true, touchScreen: false }),
+  hasFinePointer: () => true,
+  hasTouchPrimaryPointer: () => false,
+}));
+vi.mock("@/keyboard", () => ({
+  useOverlayRegistration: () => ({ ref: () => {}, actionScope: null }),
+}));
 vi.mock("@gorhom/portal", () => ({
   Portal: ({ children }: { children: React.ReactNode }) => children,
   PortalHost: () => null,
