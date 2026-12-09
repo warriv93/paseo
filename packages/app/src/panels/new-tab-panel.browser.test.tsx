@@ -53,6 +53,7 @@ const PANE_VALUE = {
   retargetCurrentTab: noop,
   setCurrentTabState: noop,
   openFileInWorkspace: noop,
+  openUrlInBrowserTab: noop,
   openImportSheet: noop,
 };
 
