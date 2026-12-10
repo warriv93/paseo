@@ -231,6 +231,7 @@ export interface DesktopBrowserBridge {
     browserId: string | null;
   }) => Promise<void>;
   focus?: (browserId: string) => Promise<boolean>;
+  setParked?: (input: { browserId: string; parked: boolean }) => Promise<void>;
   openDevTools?: (browserId: string) => Promise<unknown>;
   clearProfile?: (input?: {
     slug?: string;

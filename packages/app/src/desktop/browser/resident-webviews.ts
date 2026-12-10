@@ -3,6 +3,7 @@ import {
   type DesktopAttachedBrowserRegistration,
   type DesktopBrowserBridge,
 } from "@/desktop/host";
+import { createBrowserParkedStateReporter } from "@/desktop/browser/parked-state-reporter";
 import { useBrowserStore, type BrowserViewport } from "@/desktop/browser/store";
 import { i18n } from "@/i18n/i18next";
 import { WEB_SURFACE_PLANE } from "@/lib/overlay-root";
@@ -18,6 +19,13 @@ const residentSurfacesByBrowserId = new Map<string, HTMLElement>();
 const residentWebviewSizesByBrowserId = new Map<string, { width: number; height: number }>();
 const presentedSurfaces = new WeakSet<HTMLElement>();
 const pointerSuspensions = new Set<symbol>();
+const parkedStateReporter = createBrowserParkedStateReporter((state) => {
+  void getDesktopHost()
+    ?.browser?.setParked?.(state)
+    .catch((error) => {
+      console.warn("[browser-webview] failed to report parked state", error);
+    });
+});
 
 interface BrowserWebviewElement extends HTMLElement {
   src: string;
@@ -90,6 +98,7 @@ function registerBrowserWhenAttached(
         if (isCurrent()) {
           webview.dataset.registeredPartition = identity.partition;
           webview.dispatchEvent(new Event("paseo-profile-registered"));
+          parkedStateReporter.resend(identity.browserId.trim());
         }
         return;
       }
@@ -356,6 +365,7 @@ export function presentBrowserWebview(
   webview.style.position = "absolute";
   webview.style.left = `${Math.round(anchorBounds.left - surfaceLeft)}px`;
   webview.style.top = `${Math.round(anchorBounds.top - surfaceTop)}px`;
+  parkedStateReporter.report(normalizedBrowserId, false);
 }
 
 export function prepareBrowserWebview(
@@ -493,6 +503,7 @@ export function releaseResidentBrowserWebview(browserId: string, webview: HTMLEl
   if (webview.parentElement !== surface) {
     surface.appendChild(webview);
   }
+  parkedStateReporter.report(normalizedBrowserId, true);
 }
 
 export function resizeResidentBrowserWebview(input: {
@@ -529,6 +540,7 @@ export function removeResidentBrowserWebview(browserId: string): void {
   residentWebviewsByBrowserId.delete(normalizedBrowserId);
   residentSurfacesByBrowserId.delete(normalizedBrowserId);
   residentWebviewSizesByBrowserId.delete(normalizedBrowserId);
+  parkedStateReporter.forget(normalizedBrowserId);
   resident?.remove();
   surface?.remove();
 }
@@ -540,5 +552,6 @@ export function clearResidentBrowserWebviewsForTests(): void {
   residentWebviewsByBrowserId.clear();
   residentSurfacesByBrowserId.clear();
   residentWebviewSizesByBrowserId.clear();
+  parkedStateReporter.clear();
   readDocument()?.getElementById(RESIDENT_BROWSER_HOST_ID)?.remove();
 }

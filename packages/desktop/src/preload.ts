@@ -162,6 +162,8 @@ contextBridge.exposeInMainWorld("paseoDesktop", {
       browserId: string | null;
     }) => ipcRenderer.invoke("paseo:browser:set-workspace-active-browser", input),
     focus: (browserId: string) => ipcRenderer.invoke("paseo:browser:focus", browserId),
+    setParked: (input: { browserId: string; parked: boolean }) =>
+      ipcRenderer.invoke("paseo:browser:set-parked", input),
     openDevTools: (browserId: string) =>
       ipcRenderer.invoke("paseo:browser:open-devtools", browserId),
     clearProfile: (input?: {
