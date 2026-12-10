@@ -800,6 +800,60 @@ describe("browser automation IPC adapter", () => {
       });
     }
   });
+
+  test("IPC handler keeps the target tab awake for the whole command", async () => {
+    const browserId = "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b";
+    const awakeCalls: string[] = [];
+    const events: string[] = [];
+    let handler: ((event: unknown, ...args: unknown[]) => unknown) | null = null;
+    registerBrowserAutomationIpc({
+      ipc: {
+        handle: (channel, listener) => {
+          if (channel === "paseo:browser:execute-automation-command") {
+            handler = listener;
+          }
+        },
+      },
+      runWithTabAwake: async (targetBrowserId, task) => {
+        awakeCalls.push(targetBrowserId);
+        events.push("woken");
+        const result = await task();
+        events.push("released");
+        return result;
+      },
+    });
+    const host = new FakeHostWebContents(99);
+    const context = { serverId: "server-a", uploadRoot: null };
+
+    const response = await handler!(
+      { sender: host },
+      {
+        type: "browser.automation.execute.request",
+        requestId: "req-awake",
+        workspaceId: "ws-1",
+        command: { command: "snapshot", args: { browserId } },
+      },
+      context,
+    );
+    await handler!(
+      { sender: host },
+      {
+        type: "browser.automation.execute.request",
+        requestId: "req-list",
+        workspaceId: "ws-1",
+        command: { command: "list_tabs", args: {} },
+      },
+      context,
+    );
+
+    expect(awakeCalls).toEqual([browserId]);
+    expect(events).toEqual(["woken", "released"]);
+    expect(response).toMatchObject({
+      requestId: "req-awake",
+      ok: false,
+      error: { code: "browser_tab_not_found" },
+    });
+  });
 });
 
 class FakeHostWebContents {

@@ -3,6 +3,7 @@ import { BrowserAutomationExecuteRequestSchema } from "@getpaseo/protocol/browse
 import type {
   BrowserAutomationConsoleLogEntry,
   BrowserAutomationDialogEvent,
+  BrowserAutomationExecuteRequest,
 } from "@getpaseo/protocol/browser-automation/rpc-schemas";
 import type {
   AutomationExecutionContext,
@@ -495,8 +496,14 @@ function parseAutomationExecutionContext(rawContext: unknown): AutomationExecuti
   };
 }
 
-export function registerBrowserAutomationIpc(options?: { ipc?: IpcHandlerRegistry }): void {
+type RunWithTabAwake = <T>(browserId: string, task: () => Promise<T>) => Promise<T>;
+
+export function registerBrowserAutomationIpc(options?: {
+  ipc?: IpcHandlerRegistry;
+  runWithTabAwake?: RunWithTabAwake;
+}): void {
   const ipc = options?.ipc ?? ipcMain;
+  const runWithTabAwake = options?.runWithTabAwake;
 
   ipc.handle(
     "paseo:browser:execute-automation-command",
@@ -538,11 +545,20 @@ export function registerBrowserAutomationIpc(options?: { ipc?: IpcHandlerRegistr
           },
         };
       }
-      return executeAutomationCommand(parsed.data, registry, parsedContext, {
-        snapshotEngine: hostSnapshotEngines.get(hostContents),
-      });
+      const execute = async () =>
+        executeAutomationCommand(parsed.data, registry, parsedContext, {
+          snapshotEngine: hostSnapshotEngines.get(hostContents),
+        });
+      const targetBrowserId = readTargetBrowserId(parsed.data.command);
+      return targetBrowserId && runWithTabAwake
+        ? runWithTabAwake(targetBrowserId, execute)
+        : execute();
     },
   );
+}
+
+function readTargetBrowserId(command: BrowserAutomationExecuteRequest["command"]): string | null {
+  return "browserId" in command.args ? command.args.browserId : null;
 }
 
 function readRequestId(rawRequest: unknown): string {

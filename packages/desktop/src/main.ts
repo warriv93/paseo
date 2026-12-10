@@ -124,6 +124,7 @@ import {
 } from "./daemon/quit-lifecycle.js";
 import { runDesktopStartup } from "./desktop-startup.js";
 import { registerBrowserAutomationIpc } from "./features/browser-automation/ipc.js";
+import { createElectronBrowserFreezer } from "./features/browser-freeze/index.js";
 import { BrowserKeyboard } from "./features/browser-keyboard/index.js";
 import { applyPlainChromeUserAgentToBrowserSessions } from "./features/browser-user-agent/index.js";
 import { installAppUpdateOnQuit, startAppUpdatePacing } from "./features/auto-updater.js";
@@ -229,6 +230,21 @@ function readActiveBrowserInput(
   };
 }
 
+function readBrowserParkedInput(input: unknown): { browserId: string; parked: boolean } | null {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return null;
+  }
+  const record = input as Record<string, unknown>;
+  if (typeof record.browserId !== "string" || record.browserId.trim().length === 0) {
+    return null;
+  }
+  if (typeof record.parked !== "boolean") {
+    return null;
+  }
+  return { browserId: record.browserId.trim(), parked: record.parked };
+}
+
+const browserFreezer = createElectronBrowserFreezer();
 const browserKeyboard = new BrowserKeyboard(getPaseoBrowserWebviewRegistry());
 browserKeyboard.registerIpc();
 const browserProxy = createElectronBrowserProxyController({
@@ -572,6 +588,7 @@ ipcMain.handle("paseo:browser:unregister-workspace-browser", async (event, brows
       normalizedBrowserId,
     );
     unregisterPaseoBrowserFromHost(event.sender.id, normalizedBrowserId);
+    browserFreezer.forget(normalizedBrowserId);
     // COMPAT(browserProfile): added in v0.1.108; remove after 2027-01-15.
     const legacyProfile = hasOtherHost
       ? null
@@ -614,6 +631,21 @@ ipcMain.handle("paseo:browser:focus", (event, browserId: unknown): boolean => {
   }
   contents.focus();
   return true;
+});
+
+ipcMain.handle("paseo:browser:set-parked", (event, rawInput: unknown) => {
+  const input = readBrowserParkedInput(rawInput);
+  if (!input) {
+    return;
+  }
+  if (!input.parked) {
+    browserFreezer.present(input.browserId);
+    return;
+  }
+  const contents = getPaseoBrowserWebContentsForHostWindow(input.browserId, event.sender.id);
+  if (contents) {
+    browserFreezer.park(input.browserId, contents);
+  }
 });
 
 ipcMain.handle("paseo:browser:open-devtools", (event, browserId: unknown) => {
@@ -1260,7 +1292,7 @@ async function bootstrap(): Promise<void> {
     externalProtocolPolicy.resetAllowedProtocols(),
   );
   registerEditorTargetHandlers();
-  registerBrowserAutomationIpc();
+  registerBrowserAutomationIpc({ runWithTabAwake: browserFreezer.runAwake });
   browserProxy.registerIpc();
   forwardSystemAppearance({ nativeTheme, getWindows: () => BrowserWindow.getAllWindows() });
   applyPlainChromeUserAgentToBrowserSessions(app.getName());
