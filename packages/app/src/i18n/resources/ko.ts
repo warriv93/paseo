@@ -2775,6 +2775,9 @@ export const ko: TranslationResources = {
             label: "에이전트 채팅에서 파일을 클릭할 때",
             description: "파일 링크와 도구 호출 파일을 대화 옆에 엽니다",
           },
+          chatLinks: {
+            label: "에이전트 채팅에서 URL을 클릭할 때",
+          },
           diffFiles: {
             label: "변경 사항에서 파일을 클릭할 때",
             description: "변경 사항에서 선택한 소스 파일을 그 옆에 엽니다",
