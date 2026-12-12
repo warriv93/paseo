@@ -48,6 +48,7 @@ const PANE: PaneContextValue = {
   retargetCurrentTab: noop,
   setCurrentTabState: noop,
   openFileInWorkspace: noop,
+  openUrlInBrowserTab: noop,
   openImportSheet: noop,
 };
 const queryClient = new QueryClient();
