@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createBrowserFreezer, FREEZE_DELAY_MS, type FreezableContents } from "./freezer.js";
+import {
+  createBrowserFreezer,
+  FREEZE_DELAY_MS,
+  REFREEZE_INTERVAL_MS,
+  type FreezableContents,
+} from "./freezer.js";
 
 class FakeContents implements FreezableContents {
   public audible = false;
@@ -125,6 +130,55 @@ describe("parked tabs", () => {
     tab.audible = false;
     await vi.advanceTimersByTimeAsync(FREEZE_DELAY_MS);
     expect(tab.lifecycleStates).toEqual(["frozen"]);
+  });
+
+  it("reasserts the freeze while the tab stays parked, since Chromium resumes it when the window is shown again", async () => {
+    const { freezer } = createHarness();
+    const tab = new FakeContents(1);
+
+    freezer.park("browser-a", tab);
+    await vi.advanceTimersByTimeAsync(FREEZE_DELAY_MS + REFREEZE_INTERVAL_MS * 2);
+
+    expect(tab.lifecycleStates).toEqual(["frozen", "frozen", "frozen"]);
+  });
+
+  it("stops reasserting the freeze once the tab is presented", async () => {
+    const { freezer } = createHarness();
+    const tab = new FakeContents(1);
+
+    freezer.park("browser-a", tab);
+    await vi.advanceTimersByTimeAsync(FREEZE_DELAY_MS);
+    freezer.present("browser-a");
+    await vi.advanceTimersByTimeAsync(REFREEZE_INTERVAL_MS * 3);
+
+    expect(tab.lifecycleStates).toEqual(["frozen", "active"]);
+  });
+
+  it("refreezes a frozen tab at once when it is parked again", async () => {
+    const { freezer } = createHarness();
+    const tab = new FakeContents(1);
+
+    freezer.park("browser-a", tab);
+    await vi.advanceTimersByTimeAsync(FREEZE_DELAY_MS);
+    freezer.park("browser-a", tab);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(tab.lifecycleStates).toEqual(["frozen", "frozen"]);
+  });
+
+  it("keeps a tab that resumed with audio running until it falls silent", async () => {
+    const { freezer } = createHarness();
+    const tab = new FakeContents(1);
+
+    freezer.park("browser-a", tab);
+    await vi.advanceTimersByTimeAsync(FREEZE_DELAY_MS);
+    tab.audible = true;
+    await vi.advanceTimersByTimeAsync(REFREEZE_INTERVAL_MS + FREEZE_DELAY_MS * 2);
+    expect(tab.lifecycleStates).toEqual(["frozen"]);
+
+    tab.audible = false;
+    await vi.advanceTimersByTimeAsync(FREEZE_DELAY_MS);
+    expect(tab.lifecycleStates).toEqual(["frozen", "frozen"]);
   });
 
   it("freezes each parked tab on its own schedule", async () => {

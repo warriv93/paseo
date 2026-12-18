@@ -1,7 +1,10 @@
 // A parked browser tab stays paintable so automation and screenshots keep working, which means
 // Chromium never treats it as hidden: its timers, animations and sockets run at full rate and
 // every frame is recomposited. Freezing it through CDP stops that until the tab is needed again.
-export const FREEZE_DELAY_MS = 15_000;
+// Chromium resumes frozen pages on its own whenever the host window is hidden and shown again
+// (minimise, screen lock, sleep), so a parked tab gets its freeze reasserted on an interval.
+export const FREEZE_DELAY_MS = 5_000;
+export const REFREEZE_INTERVAL_MS = 10_000;
 
 type WebLifecycleState = "frozen" | "active";
 
@@ -79,28 +82,37 @@ export function createBrowserFreezer<Contents extends FreezableContents>(
     }
   }
 
-  function armFreeze(browserId: string, tab: TabState<Contents>): void {
+  function scheduleFreeze(browserId: string, tab: TabState<Contents>, delayMs: number): void {
     cancelPendingFreeze(tab);
     tab.cancelPendingFreeze = deps.schedule(() => {
       tab.cancelPendingFreeze = null;
       void freeze(browserId, tab);
-    }, FREEZE_DELAY_MS);
+    }, delayMs);
+  }
+
+  function armFreeze(browserId: string, tab: TabState<Contents>): void {
+    scheduleFreeze(browserId, tab, FREEZE_DELAY_MS);
   }
 
   async function freeze(browserId: string, tab: TabState<Contents>): Promise<void> {
-    if (tabs.get(browserId) !== tab || !tab.parked || tab.frozen) {
+    if (tabs.get(browserId) !== tab || !tab.parked) {
       return;
     }
     if (isHeldByAutomation(browserId) || tab.contents.isDestroyed()) {
       return;
     }
     if (deps.isAudible(tab.contents)) {
+      tab.frozen = false;
       armFreeze(browserId, tab);
       return;
     }
     tab.frozen = true;
     if (!(await setLifecycleState(browserId, tab, "frozen"))) {
       tab.frozen = false;
+      return;
+    }
+    if (tab.frozen && tab.parked && !tab.cancelPendingFreeze) {
+      scheduleFreeze(browserId, tab, REFREEZE_INTERVAL_MS);
     }
   }
 
@@ -132,7 +144,12 @@ export function createBrowserFreezer<Contents extends FreezableContents>(
     park(browserId, contents) {
       const tab = track(browserId, contents);
       tab.parked = true;
-      if (!tab.frozen && !isHeldByAutomation(browserId)) {
+      if (isHeldByAutomation(browserId)) {
+        return;
+      }
+      if (tab.frozen) {
+        void freeze(browserId, tab);
+      } else {
         armFreeze(browserId, tab);
       }
     },
